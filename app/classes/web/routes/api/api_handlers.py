@@ -44,6 +44,9 @@ from app.classes.web.routes.api.servers.server.players import (
     ApiServersServerPlayerSkinHandler,
     ApiServersServerPlayersHandler,
 )
+from app.classes.web.routes.api.servers.server.bedrock import (
+    ApiServersServerBedrockHandler,
+)
 from app.classes.web.routes.api.servers.server.datapacks import (
     ApiServersServerDatapacksHandler,
     ApiServersServerDatapacksInstallHandler,
@@ -632,6 +635,11 @@ def api_handlers(handler_args):
         (
             r"/api/v2/servers/([a-z0-9-]+)/modrinth/jar/?",
             ApiServersServerModrinthJarHandler,
+            handler_args,
+        ),
+        (
+            r"/api/v2/servers/([a-z0-9-]+)/bedrock/?",
+            ApiServersServerBedrockHandler,
             handler_args,
         ),
         (

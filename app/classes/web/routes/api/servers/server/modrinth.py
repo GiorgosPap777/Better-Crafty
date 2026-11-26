@@ -3,7 +3,7 @@ import logging
 
 import tornado.ioloop
 
-from app.classes.helpers import mod_updates, modrinth
+from app.classes.helpers import bedrock, mod_updates, modrinth
 from app.classes.models.server_permissions import EnumPermissionsServer
 from app.classes.web.base_api_handler import BaseApiHandler
 from app.classes.web.routes.api.refused import Refused
@@ -86,6 +86,15 @@ def _target(handler: BaseApiHandler, server_id: str, chosen: dict):
     return server_data, platform, game_version
 
 
+def bedrock_status(handler: BaseApiHandler, server_data: dict, platform) -> dict:
+    """What the Mods tab shows about Bedrock players (Geyser and Floodgate)."""
+    info = bedrock.status(
+        server_data, platform, handler.controller.servers.get_all_defined_servers()
+    )
+    info["docker"] = bool(handler.helper.is_env_docker())
+    return info
+
+
 def _refused(ex: modrinth.ModrinthError) -> Refused:
     return Refused(MODRINTH_ERROR_STATUS.get(ex.code, 502), ex.code, str(ex))
 
@@ -134,6 +143,10 @@ class ApiServersServerModrinthHandler(BaseApiHandler):
                     info["installed"] = await _run(
                         modrinth.local_jars, server_data["path"], platform
                     )
+            if platform:
+                info["bedrock"] = await _run(
+                    bedrock_status, self, server_data, platform
+                )
         except modrinth.ModrinthError as ex:
             _refused(ex).send(self)
             return

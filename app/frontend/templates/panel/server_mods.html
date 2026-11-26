@@ -52,6 +52,7 @@
                     </form>
                     <p id="mods_note" class="mods-note d-none"></p>
                     <div id="mods_body" class="d-none">
+                      <section id="mods_bedrock" class="mods-bedrock d-none" aria-labelledby="mods_bedrock_title"></section>
                       <h5 class="mods-section-title">{{ translate('serverMods', 'installedTitle', data['lang']) }}</h5>
                       <div id="mods_installed" class="mods-list"></div>
                       <h5 class="mods-section-title">{{ translate('serverMods', 'searchTitle', data['lang']) }}</h5>
@@ -168,6 +169,7 @@
     renderTarget();
     if (mods.supported) {
       $("#mods_body").removeClass("d-none");
+      renderBedrock();
       renderInstalled();
     } else {
       $("#mods_body").addClass("d-none");
@@ -295,6 +297,90 @@
       row.append(buttons);
       box.append(row);
     });
+  }
+
+  // Bedrock players: Geyser and Floodgate, and the port they connect on
+  function renderBedrock() {
+    const box = $("#mods_bedrock").empty();
+    const info = packs() ? null : mods.bedrock;
+    box.toggleClass("d-none", !info);
+    if (!info) return;
+    box.append($('<h5 id="mods_bedrock_title" class="mods-bedrock-title"></h5>')
+      .append('<i class="ph-fill ph-device-mobile" aria-hidden="true"></i> ', $("<span></span>").text(modsText.bedrockTitle)));
+    if (!info.supported) {
+      box.append($('<p class="mods-note mb-0"></p>').text(fill(modsText.bedrockNotSupported, { platform: mods.platform_name || info.platform })));
+      return;
+    }
+    const ready = info.geyser_on && info.floodgate_on;
+    const started = info.geyser.length + info.floodgate.length > 0;
+    let intro = modsText.bedrockIntro;
+    if (ready) intro = fill(modsText.bedrockReady, { port: info.port });
+    else if (started) intro = modsText.bedrockPartly;
+    box.append($('<p class="mods-bedrock-text"></p>').text(intro));
+    if (ready) {
+      const help = $('<ul class="mods-bedrock-help"></ul>');
+      help.append($("<li></li>").text(fill(modsText.bedrockOpenPort, { port: info.port })));
+      if (info.docker) help.append($("<li></li>").text(fill(modsText.bedrockDocker, { port: info.port })));
+      help.append($("<li></li>").text(fill(modsText.bedrockConnect, { port: info.port })));
+      box.append(help);
+    }
+    if (info.port_taken_by) {
+      box.append($('<p class="mods-bedrock-warning"></p>').text(fill(modsText.bedrockPortTaken, { port: info.port, server: info.port_taken_by })));
+    }
+    const form = $('<form class="mods-bedrock-form"></form>');
+    const input = $('<input id="mods_bedrock_port" type="number" class="form-control form-control-sm" min="1024" max="65535" required>').val(info.port);
+    form.append($('<label for="mods_bedrock_port"></label>').text(modsText.bedrockPort), input);
+    let label = modsText.bedrockSetUp;
+    if (ready) label = modsText.bedrockUpdate;
+    else if (started) label = modsText.bedrockFinish;
+    const button = $('<button type="submit" class="btn btn-sm mods-action mods-bedrock-button"></button>')
+      .addClass(ready ? "btn-outline-primary" : "btn-primary").text(label);
+    form.append(button);
+    form.on("submit", (event) => {
+      event.preventDefault();
+      setUpBedrock(input.val(), button);
+    });
+    box.append(form);
+    if (!started) box.append($('<p class="mods-note mb-0"></p>').text(modsText.bedrockPortHint));
+  }
+
+  async function setUpBedrock(port, button) {
+    if (modsInstalling) return;
+    modsInstalling = true;
+    const label = button.text();
+    $(".mods-action").prop("disabled", true);
+    button.text(modsText.installing);
+    let result = null;
+    try {
+      const res = await fetch(`/api/v2/servers/${modsServerId}/bedrock`, {
+        method: "POST",
+        headers: { "X-XSRFToken": getCookie("_xsrf"), "Content-Type": "application/json" },
+        body: JSON.stringify({ port: Number(port), ...chosenFields() }),
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) { /* not JSON */ }
+      if (!res.ok || data.status !== "ok") {
+        throw new Error(data.error_data || data.error || res.statusText || res.status);
+      }
+      result = data.data;
+    } catch (e) {
+      showStatus("danger", `${modsText.bedrockFailed}: ${e.message}`);
+    }
+    modsInstalling = false;
+    if (!result) {
+      button.text(label);
+      $(".mods-action:not(.mods-done)").prop("disabled", false);
+      return;
+    }
+    const files = result.installed.filter((item) => !item.up_to_date).map((item) => item.file);
+    const parts = [files.length ? fill(modsText.installDone, { files: files.join(", ") }) : modsText.bedrockUpToDate];
+    if (result.removed.length) parts.push(fill(modsText.bedrockRemoved, { files: result.removed.join(", ") }));
+    if (result.missing.length) parts.push(fill(modsText.missing, { projects: result.missing.join(", ") }));
+    if (result.command_changed) parts.push(fill(modsText.bedrockPortSet, { port: result.port }));
+    if (files.length || result.removed.length || result.command_changed) parts.push(whenLoaded(result.restart_needed));
+    await loadMods();
+    showStatus(result.missing.length ? "warning" : "success", parts.join(" "));
+    $(".mods-action:not(.mods-done)").prop("disabled", false);
   }
 
   // The number on the Mods tab: updates found for mods, plugins and data packs

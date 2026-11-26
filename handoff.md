@@ -8,6 +8,13 @@ commits table.
 
 ## Start here
 
+**State (2026-11-26, session 17, stopped by the owner):** the fourth
+bigger feature, Bedrock players (Geyser + Floodgate on the Mods tab), is in
+and pushed; see "Session 17" for what is left (Docker and README ports for
+TCP, unit tests, trying it with a real Bedrock client). Next after that:
+server software updates, then the crash explainer. **Do not** update the
+README screenshots or make a release until the owner says so.
+
 **State (2026-11-12, session 16, done):** three of the bigger features are
 in: a new server from a Modrinth modpack (a Modpack tab in the new server
 pages), Modrinth data packs on the Mods tab (vanilla servers too), and mod
@@ -221,6 +228,10 @@ on any machine.
 34. Session 16, later: "The limit reset so pack thinks up" (voice typing
     for "pack things up"). Committed and pushed the mod update notices,
     updated these notes and stopped.
+35. Session 17 (2026-11-26): "Continue". Set the cloud container up again
+    and built Bedrock players (the next bigger feature).
+36. Session 17, later: "Ok wrap up your work, push and stop". Committed,
+    pushed, updated these notes and stopped.
 
 ### Questions still waiting on the owner
 
@@ -300,6 +311,7 @@ on any machine.
 | `f97d5356` | Remove an unused test argument (GitHub's pylint failed on it) (session 16) |
 | `96a59763` | Data packs on the Mods tab: search, install, update, turn off and remove Modrinth data packs in the world's `datapacks` folder; vanilla servers open on it (session 16) |
 | `ccc727a5` | Mod update notices: a badge on the dashboard and the Mods tab when mods, plugins or data packs have updates; a scheduled "Update mods and plugins" task that backs up first (session 16) |
+| (this commit) | Bedrock players: a card on the Mods tab installs Geyser and Floodgate (and ViaVersion when needed) and gives Geyser a free port (session 17) |
 
 ### 1. Login (`d3946c3f`)
 
@@ -2433,6 +2445,95 @@ all), `server_schedule_edit.html`, `server_schedules.html`,
 `crafty-dashboard.css`, `crafty.css`, `en_EN.json`, `CLAUDE.md`,
 `handoff.md`.
 
+## Session 17: Bedrock players (stopped by the owner)
+
+The owner said "Continue", then "Ok wrap up your work, push and stop". The
+container had been replaced, so the setup in "Development setup" was done
+again (396 tests, pylint clean). Then the fourth bigger feature was built.
+
+### What the owner sees
+
+A "Bedrock players" card at the top of the Mods tab (mods and plugins
+view) for Paper, Purpur, Folia, Spigot, Fabric, Quilt, NeoForge, Velocity,
+Waterfall and BungeeCord. It has a Bedrock port box and one button, "Let
+Bedrock players join". The button installs:
+
+- Geyser from Modrinth (`wKkoqHrH`).
+- Floodgate: from Modrinth (`bWrNNfkb`) on Fabric, Quilt and NeoForge. The
+  plugin is not on Modrinth, so on Paper, Spigot and the proxies it comes
+  from GeyserMC's download site (`download.geysermc.org`, checked with its
+  sha256).
+- ViaVersion (Modrinth `P1OZGk5p`) on Paper, Purpur, Folia and Spigot when
+  the server is older than the newest Minecraft version Geyser speaks (or
+  its version is unknown). Geyser's plugin says in its log that it needs
+  ViaVersion then.
+
+After that the card says players can join on port N, to open N for both
+TCP and UDP, and (in Docker) to publish it for both. The button becomes
+"Update Geyser and Floodgate". Running it again downloads only what
+changed, and takes out other copies of Geyser or Floodgate (an old file
+name, a turned off one). On Forge the card says Geyser does not run there.
+
+### Facts found (no need to redo)
+
+- Since October 2026 Bedrock uses NetherNet: the Geyser port needs **TCP
+  and UDP** (TCP for signaling, UDP for the game). Built-in signaling works
+  without setup. See geysermc.org/blog/preparing-for-nethernet.
+- Geyser turns on Floodgate's login by itself when both are on the same
+  server ("Auto-setting to Floodgate authentication" in `GeyserImpl`).
+- Geyser 2.12 writes its config from code (no `config.yml` in the jar), so
+  Crafty does not write one. A port other than Geyser's own goes into the
+  start command as `-DgeyserUdpPort=N` right after `java`. GeyserMC made
+  that system property for hosting panels, and it wins over `config.yml`.
+  Setting the port back to the config's (or 19132) takes the flag out.
+  Changing the command needs the Config permission. A start command that
+  does not start Java is refused with a message to set the port in
+  Geyser's `config.yml`.
+- Port choice: from 19132 up, skipping every other server's Crafty port,
+  a Bedrock server's `server-port` and `server-portv6`, and other servers'
+  Geyser ports (from their command, their Geyser `config.yml`, or 19132).
+- Jar ids, read from the jars (not by file name): Geyser is
+  `Geyser-Spigot`, `Geyser-BungeeCord`, `geyser` (Velocity),
+  `geyser-fabric`, `geyser_neoforge`; Floodgate is `floodgate`
+  everywhere.
+- On Fabric and NeoForge Geyser has a build for each Minecraft version, so
+  an older server gets an older Geyser. Those older builds may be too old
+  for current Bedrock clients (NetherNet came in build 1237).
+
+### Tried here
+
+- API, on the local Crafty: Paper 1.21.4 (Geyser, Floodgate, ViaVersion),
+  Paper 26.3 (no ViaVersion), Fabric 1.21.4 (Geyser-Fabric, Fabric API,
+  Floodgate-Fabric), running it again, port changes in and out of the
+  command, port taken by another server, bad ports, Forge, Paper 1.12.2
+  (no Geyser version).
+- `dev/handoff-tools/test_bedrock.js`: all passed (desktop and phone).
+- The servers were **not** started with Geyser: the cloud container may
+  not run downloaded jars. The owner should try a real Paper and a real
+  Fabric server with a Bedrock client.
+
+### Left to do
+
+1. Docker and docs: `docker/docker-compose.yml`, `README.md`,
+   `docker/DOCKERHUB.md` and `docker/unraid.xml` publish 19132 for UDP
+   only. Add 19132 for TCP (Geyser needs both now). Text only, no
+   screenshots.
+2. Unit tests for `app/classes/helpers/bedrock.py` (port choice,
+   `command_with_port`, `_yaml_port`, `jar_id`, `needs_viaversion`,
+   `setup` with fake installs). Pytest is still 396.
+3. Maybe: a "Restart now" button after setup.
+
+### Files (session 17)
+
+New: `app/classes/helpers/bedrock.py`,
+`app/classes/web/routes/api/servers/server/bedrock.py` (`POST
+/api/v2/servers/<id>/bedrock` with `port`, and `platform`/`game_version`
+like installs), `dev/handoff-tools/test_bedrock.js`. Changed:
+`modrinth.py` (`download()` takes `sha256`), the Mods API handler (adds
+`bedrock` to the list), `api_handlers.py`, `panel_handler.py`
+(`MODS_TEXT`), `server_mods.html` (the card), `crafty-mods.css`,
+`en_EN.json` (`serverMods.bedrock*`), `handoff.md`.
+
 ## Development setup (any machine)
 
 Written for Linux, macOS and Windows, but so far only run on Linux (the
@@ -2553,6 +2654,7 @@ Settings come from `local.json`; the environment variables `CRAFTY_URL`,
 | `test_world.js` | World tab: download (stopped and running), reset of the End and the Nether, phone; writes the test world again at the end |
 | `test_mods.js` | Mods tab: choose the server type, most downloaded, search, install LuckPerms from Modrinth, turn it off and on, remove it, refused requests, phone; needs the internet, deletes the `plugins` folder it made |
 | `test_mod_updates.js` | Update notices on server 1: an old Chunky jar gives the dashboard badge (desktop and phone) and the Mods tab number, updating clears them, a turned off jar is not counted, the schedule form and list, the task run now (backup, then update) and again with nothing to do; needs the internet, puts `plugins/` back and deletes the backup it made |
+| `test_bedrock.js` | Bedrock players card on the Mods tab: server 1 as Paper 1.21.4 gets Geyser, Floodgate and ViaVersion, the port goes into the start command and back out, server 2 is offered the next port and refused server 1's, Forge, phone; needs the internet, puts `plugins/` and the start commands back |
 | `test_datapacks.js` | Mods tab's Data packs: opens on it for server 1, version, list, refused requests, install Terralith, off and on, older version and update, a pack folder, remove, phone; needs the internet, deletes the `datapacks` folder it made |
 | `test_modpack.js` | Modpack tab: list, search, choose a version, refused requests, upload a `.mrpack`, phone, then builds a small Fabric pack and checks its files; needs the internet, deletes the server it made |
 | `test_offsite.js` | Off-site storage page and a backup's off-site copy: folder place always; S3 too when `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET` are set (see Session 12) |

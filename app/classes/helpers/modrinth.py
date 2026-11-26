@@ -556,13 +556,14 @@ def download(
     sha512=None,
     max_size: int = MAX_FILE_SIZE,
     sha1=None,
+    sha256=None,
 ) -> None:
     """Download to a hidden file next to the target, check the size and the
     checksum (when there is one), then move it into place."""
     part = target.with_name(f".{target.name}.part")
     digests = {
         name: (hashlib.new(name), expected.lower())
-        for name, expected in (("sha512", sha512), ("sha1", sha1))
+        for name, expected in (("sha512", sha512), ("sha1", sha1), ("sha256", sha256))
         if expected
     }
     size = 0
